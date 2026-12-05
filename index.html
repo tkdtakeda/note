@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>朝会ノート（モックアップ）</title>
+  <!-- アイコン：Font Awesome 6.5.1（改ざん検知 SRI 付き） -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.5.1/css/all.min.css"
+        integrity="sha384-t1nt8BQoYMLFN5p42tRAtuAAFQaCQODekUVeKKZrEnEyp4H2R0RHFz0KWpmj7i8g" crossorigin="anonymous">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/content.css">
+</head>
+<body>
+  <div class="app" id="app">
+    <header class="topbar" id="topbar"></header>
+    <div class="workspace">
+      <nav class="rail" id="rail" aria-label="機能"></nav>
+      <aside class="side" id="side" aria-label="設定と絞り込み" hidden></aside>
+      <section class="daylist" id="daylist" aria-label="その日の話題"></section>
+      <main class="topic" id="topic" aria-label="話題"></main>
+      <aside class="thread" id="thread" aria-label="宿題とスレッド"></aside>
+    </div>
+  </div>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <div id="boot" class="boot">読み込んでいます…</div>
+
+  <!-- 土台 -->
+  <script src="js/core/core.js"></script>
+  <script src="js/core/store.js"></script>
+  <!-- 画面の部品 -->
+  <script src="js/ui/widgets.js"></script>
+  <script src="js/ui/shell.js"></script>
+  <script src="js/ui/daylist.js"></script>
+  <script src="js/ui/topic.js"></script>
+  <script src="js/ui/thread.js"></script>
+  <script src="js/ui/panels.js"></script>
+  <!-- 本文のブロック（足すときはここに 1 行足して register() する） -->
+  <script src="js/blocks/memo.js"></script>
+  <script src="js/blocks/table.js"></script>
+  <script src="js/blocks/slides.js"></script>
+  <script src="js/blocks/images.js"></script>
+  <!-- サンプルと起動 -->
+  <script src="js/core/samples.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

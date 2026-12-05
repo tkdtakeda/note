@@ -1,0 +1,170 @@
+/* =====================================================================
+   tokens.css — 見た目の値（トークン）はこのファイルだけに書く（基本設計 1-7）
+   1 段目：基本の色・寸法 / 2 段目：意味づけ。部品は 2 段目だけを参照する。
+   ===================================================================== */
+
+:root {
+  /* ── 基本の色：落ち着いた青（メイン） ── */
+  --c-blue-50:  #eef3fa;
+  --c-blue-100: #dde7f4;
+  --c-blue-200: #bccfe9;
+  --c-blue-300: #8eaed8;
+  --c-blue-500: #3d6aa8;
+  --c-blue-600: #2f5b96;
+  --c-blue-700: #244a7c;
+  --c-blue-800: #1b3961;
+
+  /* ── 類似色：青緑（補助） ── */
+  --c-teal-50:  #e8f5f6;
+  --c-teal-500: #2a8796;
+  --c-teal-700: #1e6672;
+
+  /* ── 分裂補色：琥珀（未完・注意）、赤橙（失敗） ── */
+  --c-amber-50:  #fdf5e4;
+  --c-amber-200: #f2d9a0;
+  --c-amber-600: #b47a0c;
+  --c-amber-700: #8d5f08;
+  --c-red-50:    #fbecea;
+  --c-red-600:   #b8402f;
+
+  /* ── 成功：緑 ── */
+  --c-green-50:  #e8f4ec;
+  --c-green-600: #2d7d4c;
+
+  /* ── グレー（わずかに青み） ── */
+  --c-gray-0:   #ffffff;
+  --c-gray-25:  #f9fbfd;
+  --c-gray-50:  #f3f6fa;
+  --c-gray-100: #e9eef4;
+  --c-gray-200: #d7dee8;
+  --c-gray-300: #bac5d3;
+  --c-gray-500: #6a798d;
+  --c-gray-700: #3c4959;
+  --c-gray-900: #1c2531;
+
+  /* ── メンバーの色（色覚の違いでも見分けやすい 8 色・決まった順） ── */
+  --c-member-1: #2f5b96;
+  --c-member-2: #c26a14;
+  --c-member-3: #2a8796;
+  --c-member-4: #a3427a;
+  --c-member-5: #5b7d2a;
+  --c-member-6: #6b55a8;
+  --c-member-7: #8a6a3c;
+  --c-member-8: #4a5d73;
+
+  /* ── 意味づけ（部品はこちらを参照） ── */
+  --color-primary:        var(--c-blue-600);
+  --color-primary-hover:  var(--c-blue-700);
+  --color-primary-weak:   var(--c-blue-50);
+  --color-primary-line:   var(--c-blue-200);
+  --color-on-primary:     var(--c-gray-0);
+  --color-accent:         var(--c-teal-500);
+  --color-accent-weak:    var(--c-teal-50);
+
+  --color-bg:             var(--c-gray-50);
+  --color-surface:        var(--c-gray-0);
+  --color-surface-sub:    var(--c-gray-25);
+  --color-surface-hover:  var(--c-gray-100);
+  --color-border:         var(--c-gray-200);
+  --color-border-strong:  var(--c-gray-300);
+  --color-text:           var(--c-gray-900);
+  --color-text-sub:       var(--c-gray-700);
+  --color-text-muted:     var(--c-gray-500);
+  --color-rail:           var(--c-blue-800);
+  --color-rail-text:      var(--c-blue-100);
+  --color-rail-active:    var(--c-blue-600);
+
+  --color-open:           var(--c-amber-700);   /* 未完 */
+  --color-open-weak:      var(--c-amber-50);
+  --color-open-line:      var(--c-amber-200);
+  --color-done:           var(--c-green-600);   /* クローズ・完了 */
+  --color-done-weak:      var(--c-green-50);
+  --color-danger:         var(--c-red-600);     /* 失敗・期限切れ */
+  --color-danger-weak:    var(--c-red-50);
+  --color-warn:           var(--c-amber-600);
+  --color-focus:          var(--c-blue-500);
+  --color-flash:          var(--c-blue-100);
+  --color-overlay:        rgba(16, 24, 36, .88);
+  --color-scrim:          rgba(16, 24, 36, .18);
+
+  /* ── 文字 ── */
+  --font-family: "Yu Gothic UI", "Meiryo UI", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-mono:   Consolas, "BIZ UDGothic", monospace;
+  --font-size-xs:    11px;
+  --font-size-sm:    12px;
+  --font-size-lg:    16px;
+  --font-size-xl:    20px;
+  --font-weight-bold: 600;
+
+  /* ── 余白・角丸・影 ── */
+  --space-1: 2px;
+  --space-2: 4px;
+  --space-3: 8px;
+  --space-4: 12px;
+  --space-5: 16px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-pill: 999px;
+  --shadow-sm: 0 1px 2px rgba(28, 37, 49, .08);
+  --shadow-md: 0 4px 14px rgba(28, 37, 49, .12);
+  --shadow-lg: 0 12px 32px rgba(28, 37, 49, .20);
+
+  /* ── 骨組みの寸法 ── */
+  --topbar-h:   52px;
+  --rail-w:     60px;
+  --side-w:     320px;
+  --side-w-wide: 420px;
+  --daylist-w:  288px;
+  --thread-w:   372px;
+  --collapsed-w: 36px;
+  --avatar-sm:  20px;
+  --avatar-md:  26px;
+  --avatar-lg:  32px;
+
+  /* ── 動き（Font Awesome の動きと揃えて短く） ── */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-flash: 900ms;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+
+  --z-sticky: 5;
+  --z-popover: 40;
+  --z-toast: 60;
+  --z-lightbox: 80;
+}
+
+/* ── 表示密度（基本設計 1-9）：文字・行の高さ・余白・部品の高さを一体で切り替える ── */
+:root,
+:root[data-density="standard"] {
+  --font-size-body: 14px;
+  --line-height-body: 1.6;
+  --control-height: 32px;
+  --control-pad-x: 10px;
+  --row-pad-y: 8px;
+  --table-cell-padding-x: 8px;
+  --table-cell-padding-y: 4px;
+  --block-pad: 16px;
+}
+:root[data-density="compact"] {
+  --font-size-body: 13px;
+  --line-height-body: 1.45;
+  --control-height: 28px;
+  --control-pad-x: 8px;
+  --row-pad-y: 5px;
+  --table-cell-padding-x: 6px;
+  --table-cell-padding-y: 2px;
+  --block-pad: 12px;
+}
+:root[data-density="comfortable"] {
+  --font-size-body: 15px;
+  --line-height-body: 1.75;
+  --control-height: 38px;
+  --control-pad-x: 12px;
+  --row-pad-y: 11px;
+  --table-cell-padding-x: 10px;
+  --table-cell-padding-y: 6px;
+  --block-pad: 20px;
+}
