@@ -126,6 +126,7 @@
       b.hw({ id: 'smp_hw_w301', topicId: 'smp_tp_w3', text: '総務に自動取り消しの設定ができるか聞く', assigneeId: M(3), due: bd(0), createdDate: bd(2) });
       b.event('smp_cm_w303', 'smp_tp_w3', bd(2), M(3), '宿題を追加：総務に自動取り消しの設定ができるか聞く（担当：高橋 翔）', 30);
       b.comment('smp_cm_w304', 'smp_tp_w3', bd(1), M(3), '総務からの返事待ちです。');
+      b.comment('smp_cm_w305', 'smp_tp_w3', bd(2), M(6), '【追記】他部署の運用例を聞いてきました。通知は前日 17 時が多いそうです。', { createdAt: at(bd(1), 13, 30) });
 
       b.topic({ id: 'smp_tp_w4', date: bd(1), title: '来週のリリース予定', categoryId: 'share', ownerId: M(4),
         blocks: [memo('<div>来週木曜の夜にリリースします。<b>当日 18 時以降の更新作業は止めてください。</b></div>')] });
@@ -172,6 +173,9 @@
       b.event('smp_cm_b502', T, bd(5), M(1), '宿題を完了：同じ時間帯のほかのシステムの状況を確認する', 22);
       b.comment('smp_cm_b503', T, bd(5), M(7), 'ログを見ると、9 時過ぎにセッションの照会が遅くなっています。', { assetIds: [a3] });
       b.hw({ id: 'smp_hw_b2', topicId: T, text: 'セッション照会が遅くなる原因を調べる', assigneeId: M(7), due: bd(3), done: true, doneDate: bd(3), createdDate: bd(5) });
+      // 朝会のあとで書き足したコメント（コメント日と投稿日がずれる例）
+      b.comment('smp_cm_b504', T, bd(5), M(3), '【追記】朝会のあと営業部に確認。発生は 9:05〜9:20 に集中していました。', { createdAt: at(bd(5), 16, 42) });
+      b.comment('smp_cm_b505', T, bd(5), M(7), '【追記】セッション照会のスロークエリを共有フォルダに置きました。', { createdAt: at(bd(4), 10, 15) });
       b.comment('smp_cm_b301', T, bd(3), M(7), 'キャッシュの一括更新と朝のログインが重なっていました。更新間隔をずらして様子を見ます。');
       b.event('smp_cm_b302', T, bd(3), M(7), '宿題を完了：セッション照会が遅くなる原因を調べる', 24);
       b.hw({ id: 'smp_hw_b3', topicId: T, text: '利用者向けに「再読み込みで入れる」旨を案内する', assigneeId: M(2), due: bd(2), createdDate: bd(3) });

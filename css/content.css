@@ -333,6 +333,21 @@
 .sr-snippet .chip { height: 18px; font-size: 10px; }
 .sr-text mark { background: #fff3bf; padding: 0 1px; }
 
+/* 検索（コメント） */
+.src-tabs { margin-bottom: var(--space-3); }
+.src-form { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--color-surface-sub); margin-bottom: var(--space-3); }
+.src-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+.src-row > .field-label { min-width: 5.5em; }
+.src-quick { display: flex; gap: var(--space-2); flex-wrap: wrap; padding-left: calc(5.5em + var(--space-2)); }
+.src-quick .chip { cursor: pointer; }
+.src-summary { display: flex; align-items: baseline; gap: var(--space-2); flex-wrap: wrap; margin-bottom: var(--space-2); font-size: var(--font-size-sm); }
+.src-engine { margin-left: auto; }
+.src-head { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; font-size: var(--font-size-sm); }
+.src-topic { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-xs); color: var(--color-text-muted); }
+.src-later { color: var(--color-open); }
+.cm-other { height: 18px; font-size: 10px; background: var(--color-open-weak); border-color: var(--color-open-line); color: var(--color-open); }
+.th-title .segmented-mini .btn { height: 24px; padding: 0 6px; font-size: var(--font-size-xs); }
+
 /* 宿題の一覧 */
 .hw-filters { display: flex; gap: var(--space-3); flex-wrap: wrap; margin-bottom: var(--space-3); }
 .hwl { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); border-radius: var(--radius-md); }

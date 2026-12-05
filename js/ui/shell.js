@@ -146,8 +146,10 @@
     els.sync.dataset.state = s.state;
     U.clear(els.sync);
     if (s.state === 'saving') els.sync.append(U.icon('fa-rotate'), '保存中…');
+    else if (s.state === 'offline') { els.sync.append(U.icon('fa-plug-circle-xmark'), '再接続中…'); els.sync.title = 'サーバーとの同期が切れています。' + Math.round((s.retryIn || 0) / 1000) + ' 秒後につなぎ直します（保存はできます）'; }
     else if (s.state === 'error') { els.sync.append(U.icon('fa-triangle-exclamation'), '保存できません'); els.sync.title = s.text || ''; MN.toast.show({ text: s.text || '保存できません', kind: 'error', duration: 8000 }); }
-    else { els.sync.append(U.icon('fa-cloud', ''), s.at ? '保存済み ' + U.fmtTime(s.at) : '保存済み'); els.sync.title = '保存先：' + (MN.store.adapter ? MN.store.adapter.label : '') + '／同期：' + (MN.realtime.mode === 'tab' ? '同じ PC の別タブと即時同期' : 'なし'); }
+    else { els.sync.append(U.icon('fa-cloud', ''), s.at ? '保存済み ' + U.fmtTime(s.at) : '保存済み'); els.sync.title = '保存先：' + (MN.store.adapter ? MN.store.adapter.label : '') + '／同期：' + MN.realtime.describe(); }
+    if (s.state !== 'saving' && s.state !== 'offline' && MN.store.mode === 'server') els.sync.prepend(U.icon('fa-server'), ' ');
   }
 
   function openDateJump() {
@@ -204,6 +206,8 @@
       MN.bus.on('presence:change', paintPresence);
       MN.bus.on('ui:change', (e) => { if (e.key === 'threadOpen' && e.value) autoHid = false; });
       MN.bus.on('sync:status', paintSync);
+      MN.bus.on('realtime:status', (e) => paintSync(e.state === 'offline' ? e : { state: 'saved', at: MN.store.lastSavedAt }));
+      MN.bus.on('sync:conflict', (list) => MN.toast.show({ text: 'ほかの人の変更と重なったため、' + list.length + ' 件を最新の内容に置き換えました', kind: 'warn', duration: 7000 }));
       paintSync({ state: 'saved', at: MN.store.lastSavedAt });
       document.addEventListener('keydown', onKey);
       document.documentElement.dataset.density = MN.ui.state.density;

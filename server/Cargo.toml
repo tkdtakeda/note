@@ -1,0 +1,23 @@
+[package]
+name = "asa-note-server"
+version = "0.1.0"
+edition = "2021"
+description = "朝会ノートのサーバー（API・リアルタイム同期・SQLite3 保存）"
+
+[dependencies]
+axum = { version = "0.7", features = ["ws"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "fs", "signal"] }
+futures-util = "0.3"
+rusqlite = { version = "0.31", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rust-embed = { version = "8", features = ["include-exclude"] }
+mime_guess = "2"
+base64 = "0.22"
+percent-encoding = "2"
+unicode-normalization = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

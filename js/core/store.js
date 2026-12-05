@@ -1,63 +1,14 @@
 /* =====================================================================
-   store.js — データの置き場（Store）・保存先（Repository）・同期（Realtime）
+   store.js — データの置き場（Store）・問い合わせ（q）・画面の状態（ui）
    ・状態は Store 1 か所でまとめて管理し、変更は 'data:change' で通知する。
-   ・保存先は差し替え可能（今：IndexedDB ／ 将来：REST API）。
-   ・同期は差し替え可能（今：同じ PC のタブ間 BroadcastChannel ／ 将来：WebSocket）。
+   ・保存先は adapters.js（サーバー＝SQLite3 ／ このブラウザ＝IndexedDB）から選ぶ。
+   ・同期は realtime.js（サーバー＝WebSocket ／ 別タブ＝BroadcastChannel）。
    ===================================================================== */
 (function () {
   'use strict';
   const MN = window.MN;
   const U = MN.util;
-  const COLS = ['members', 'topics', 'comments', 'homeworks', 'attendance', 'assets'];
-
-  // ── 保存先：メモリ（IndexedDB が使えないときの代わり） ──────────────
-  class MemoryAdapter {
-    get label() { return 'このタブのメモリ（閉じると消えます）'; }
-    async init() {}
-    async loadAll() { return {}; }
-    async bulk() {}
-  }
-
-  // ── 保存先：IndexedDB（画像やスライドが多いので localStorage は使わない） ──
-  class IdbAdapter {
-    constructor(name) { this.name = name; this.db = null; }
-    get label() { return 'このブラウザ（IndexedDB）'; }
-    init() {
-      return new Promise((res, rej) => {
-        if (!window.indexedDB) return rej(new Error('IndexedDB がありません'));
-        const req = indexedDB.open(this.name, 1);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          COLS.forEach((c) => { if (!db.objectStoreNames.contains(c)) db.createObjectStore(c, { keyPath: 'id' }); });
-        };
-        req.onsuccess = () => { this.db = req.result; res(); };
-        req.onerror = () => rej(req.error);
-      });
-    }
-    loadAll() {
-      return new Promise((res, rej) => {
-        const out = {};
-        const tx = this.db.transaction(COLS, 'readonly');
-        COLS.forEach((c) => { const r = tx.objectStore(c).getAll(); r.onsuccess = () => { out[c] = r.result; }; });
-        tx.oncomplete = () => res(out);
-        tx.onerror = () => rej(tx.error);
-      });
-    }
-    /** ops: [{col, op:'put', entity} | {col, op:'del', id}] を 1 つのトランザクションで */
-    bulk(ops) {
-      return new Promise((res, rej) => {
-        const cols = Array.from(new Set(ops.map((o) => o.col)));
-        const tx = this.db.transaction(cols, 'readwrite');
-        ops.forEach((o) => {
-          const st = tx.objectStore(o.col);
-          if (o.op === 'put') st.put(o.entity); else st.delete(o.id);
-        });
-        tx.oncomplete = () => res();
-        tx.onerror = () => rej(tx.error);
-        tx.onabort = () => rej(tx.error || new Error('保存が中断されました'));
-      });
-    }
-  }
+  const COLS = MN.COLS;
 
   // ── Store ───────────────────────────────────────────────
   class Store {
@@ -70,17 +21,34 @@
       this.lastSavedAt = null;
     }
     async init() {
-      try {
-        this.adapter = new IdbAdapter('asa-note');
-        await this.adapter.init();
-      } catch (e) {
-        console.warn(e);
-        this.adapter = new MemoryAdapter();
-        this.bus.emit('sync:status', { state: 'error', text: '保存できません：このブラウザでは保存先を開けませんでした。閉じると消えます。' });
-      }
+      const { adapter, error } = await MN.adapters.choose();
+      this.adapter = adapter;
       const all = await this.adapter.loadAll();
       COLS.forEach((c) => (all[c] || []).forEach((e) => this.data[c].set(e.id, e)));
-      this.bus.emit('sync:status', { state: 'saved', at: null });
+      MN.realtime.start(this.mode);
+      this.bus.emit('sync:status', error ? { state: 'error', text: error } : { state: 'saved', at: null });
+    }
+    /** 'server'（サーバー＝SQLite3）| 'local'（このブラウザ）| 'memory' */
+    get mode() { return this.adapter ? this.adapter.mode : 'memory'; }
+
+    /** 保存先の最新に合わせ直す（通信が切れていたあとなど） */
+    async resync() {
+      if (this.mode !== 'server') return;
+      try {
+        const all = await this.adapter.loadAll();
+        const ops = [];
+        COLS.forEach((c) => {
+          const seen = new Set();
+          (all[c] || []).forEach((e) => {
+            seen.add(e.id);
+            const cur = this.get(c, e.id);
+            if (!cur || cur.version !== e.version) ops.push({ col: c, op: 'put', entity: e });
+          });
+          this.all(c).forEach((e) => { if (!seen.has(e.id)) ops.push({ col: c, op: 'del', id: e.id }); });
+        });
+        if (ops.length) this.commit(ops, { origin: 'remote', force: true, reason: 'resync' });
+        this.bus.emit('sync:status', { state: 'saved', at: Date.now() });
+      } catch (e) { this.bus.emit('sync:status', { state: 'error', text: '最新の内容を読み込めませんでした：' + e.message }); }
     }
 
     all(col) { return Array.from(this.data[col].values()); }
@@ -110,7 +78,7 @@
               updatedBy: user,
               version: ((prev && prev.version) || 0) + 1,
             });
-          } else if (prev && (prev.version || 0) > (ent.version || 0)) {
+          } else if (!o.force && prev && (prev.version || 0) > (ent.version || 0)) {
             continue; // 古い変更は捨てる（将来は CRDT で統合）
           }
           map.set(ent.id, ent);
@@ -140,9 +108,10 @@
       this.pending++;
       this.bus.emit('sync:status', { state: 'saving' });
       this.adapter.bulk(applied.map((a) => (a.op === 'put' ? { col: a.col, op: 'put', entity: a.entity } : { col: a.col, op: 'del', id: a.id })))
-        .then(() => {
+        .then((res) => {
           this.pending--;
           this.lastSavedAt = Date.now();
+          this.absorbServerResult(res);
           if (!this.pending) this.bus.emit('sync:status', { state: 'saved', at: this.lastSavedAt });
         })
         .catch((e) => {
@@ -151,6 +120,22 @@
           const quota = e && /quota/i.test(e.name + e.message);
           this.bus.emit('sync:status', { state: 'error', text: quota ? '保存できません：ブラウザの保存容量の上限に達しました。不要な画像やスライドを消してください。' : '保存に失敗しました：' + (e && e.message) });
         });
+    }
+
+    /**
+     * サーバーの返事を取り込む
+     * ・conflicts：ほかの人が先に変えていた → サーバーの最新に置き換えて知らせる
+     * ・assets：サーバーがファイルに保存した形（url）に置き換え、画面のメモリを軽くする
+     */
+    absorbServerResult(res) {
+      if (!res || this.mode !== 'server') return;
+      const fix = (res.applied || []).filter((o) => o.col === 'assets' && o.op === 'put');
+      if (fix.length) this.commit(fix, { origin: 'remote', force: true, reason: 'asset' });
+      const conflicts = res.conflicts || [];
+      if (conflicts.length) {
+        this.commit(conflicts, { origin: 'remote', force: true, reason: 'conflict' });
+        this.bus.emit('sync:conflict', conflicts);
+      }
     }
 
     /** 1 件の削除を「元に戻す」付きで行うための控え（関連データも含める） */
@@ -222,56 +207,4 @@
     me() { return MN.q.member(this.state.userId); },
   };
 
-  // ── 同期（リアルタイム）：今は同じ PC の別タブ同士。将来は WebSocket に差し替え ──
-  class Realtime {
-    constructor(bus) {
-      this.bus = bus;
-      this.clientId = U.uid('cl');
-      this.peers = new Map(); // clientId → {userId, topicId, at, typing}
-      this.channel = null;
-      try {
-        this.channel = new BroadcastChannel('asa-note-rt');
-        this.channel.onmessage = (ev) => this.receive(ev.data);
-      } catch (e) { this.channel = null; }
-      setInterval(() => { this.announce(); this.prune(); }, 4000);
-      bus.on('ui:change', (e) => { if (e.key === 'topicId' || e.key === 'userId') this.announce(); });
-    }
-    get mode() { return this.channel ? 'tab' : 'none'; }
-    send(msg) { if (this.channel) try { this.channel.postMessage(Object.assign({ from: this.clientId }, msg)); } catch (e) { /* 送れなくても続ける */ } }
-    broadcast(ops) {
-      // 画像など大きなデータもそのまま送る（同じ PC 内のため）。サーバー版では差分だけを送る。
-      this.send({ type: 'ops', ops });
-    }
-    announce(typing) { this.send({ type: 'presence', userId: MN.ui.state.userId, topicId: MN.ui.state.topicId, typing: !!typing }); }
-    receive(msg) {
-      if (!msg || msg.from === this.clientId) return;
-      if (msg.type === 'ops') MN.store.commit(msg.ops, { origin: 'remote' });
-      if (msg.type === 'presence') {
-        this.peers.set(msg.from, { userId: msg.userId, topicId: msg.topicId, typing: msg.typing, at: Date.now() });
-        this.bus.emit('presence:change');
-      }
-      if (msg.type === 'bye') { this.peers.delete(msg.from); this.bus.emit('presence:change'); }
-    }
-    prune() {
-      let changed = false;
-      const now = Date.now();
-      for (const [k, p] of this.peers) if (!p.simulated && now - p.at > 12000) { this.peers.delete(k); changed = true; }
-      if (changed) this.bus.emit('presence:change');
-    }
-    /** その話題をいま見ている、ほかの人（重複は除く） */
-    viewersOf(topicId) {
-      const ids = new Map();
-      for (const p of this.peers.values()) if (p.userId && (!topicId || p.topicId === topicId) && p.userId !== MN.ui.state.userId) ids.set(p.userId, p);
-      return Array.from(ids.entries()).map(([userId, p]) => ({ userId, typing: p.typing, topicId: p.topicId }));
-    }
-    /** 体験用：ほかの人が同じ話題を見ている・書いている状態をつくる */
-    simulate(userId, topicId, opt) {
-      const key = 'sim_' + userId;
-      this.peers.set(key, { userId, topicId, typing: !!(opt && opt.typing), at: Date.now(), simulated: true });
-      this.bus.emit('presence:change');
-      return () => { this.peers.delete(key); this.bus.emit('presence:change'); };
-    }
-  }
-  MN.realtime = new Realtime(MN.bus);
-  window.addEventListener('beforeunload', () => MN.realtime.send({ type: 'bye' }));
 })();

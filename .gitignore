@@ -1,3 +1,6 @@
 tests/out/
 tests/lib/
 node_modules/
+server/target/
+server/data/
+dist/

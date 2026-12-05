@@ -52,50 +52,7 @@
     },
   });
 
-  // ── 検索 ────────────────────────────────────────────────────
-  P.register({
-    id: 'search', label: '検索', title: '話題・コメントを探す', icon: 'fa-magnifying-glass', order: 20, group: 'main', kbd: 'Ctrl+K', wide: true,
-    render(body) {
-      const input = h('input', { class: 'input input-block', type: 'search', placeholder: 'ことばで探す（全角半角・カナかなの違いは無視）', 'aria-label': '検索語' });
-      let onlyOpen = false;
-      const openBtn = h('button', { class: 'chip', 'aria-pressed': 'false', on: { click: () => { onlyOpen = !onlyOpen; openBtn.setAttribute('aria-pressed', String(onlyOpen)); openBtn.classList.toggle('status-open', onlyOpen); run(); } } }, U.icon('fa-circle-half-stroke'), '未完だけ');
-      const out = h('div', { class: 'sr-list' });
-      const run = U.debounce(() => {
-        const q = U.normalize(input.value.trim());
-        U.clear(out);
-        if (!q) { out.append(h('div', { class: 'empty empty-sm', text: 'タイトル・本文（メモ・表）・コメント・宿題から探します。' })); return; }
-        const hits = [];
-        for (const t of S.all('topics')) {
-          if (onlyOpen && t.status !== 'open') continue;
-          const parts = [{ where: 'タイトル', text: t.title }];
-          t.blocks.forEach((b) => { const d = MN.registries.blocks.get(b.type); if (d && d.text) parts.push({ where: d.label, text: (b.title ? b.title + ' ' : '') + d.text(b.data) }); });
-          MN.q.commentsOf(t.id).forEach((c) => { if (c.kind !== 'event') parts.push({ where: 'コメント ' + U.fmtDate(c.date), text: c.text }); });
-          MN.q.homeworksOf(t.id).forEach((x) => parts.push({ where: '宿題', text: x.text }));
-          const found = parts.filter((p) => p.text && U.normalize(p.text).includes(q));
-          if (found.length) hits.push({ t, found });
-        }
-        hits.sort((a, b) => (a.t.date < b.t.date ? 1 : -1));
-        out.append(h('div', { class: 'hint', text: hits.length + ' 件の話題が見つかりました' }));
-        hits.slice(0, 60).forEach(({ t, found }) => out.append(h('button', { class: 'sr-item', on: { click: () => MN.nav.openTopic(t.id) } },
-          h('div', { class: 'dl-row' }, MN.categoryChip(t), MN.statusChip(t), h('span', { class: 'hint', text: U.fmtDate(t.date) })),
-          h('div', { class: 'dl-title', text: t.title || '（無題の話題）' }),
-          found.slice(0, 3).map((f) => h('div', { class: 'sr-snippet' }, h('span', { class: 'chip', text: f.where }), ' ', snippet(f.text, input.value.trim()))))));
-        if (!hits.length) out.append(h('div', { class: 'empty empty-sm', text: '一致する話題はありません。ことばを短くすると見つかることがあります。' }));
-      }, 150);
-      input.addEventListener('input', run);
-      U.fill(body, input, h('div', { class: 'sr-filters' }, openBtn), out);
-      run();
-      return { focus: () => input.focus() };
-    },
-  });
-  function snippet(text, q) {
-    const n = U.normalize(text), nq = U.normalize(q);
-    const i = n.indexOf(nq);
-    const s = Math.max(0, i - 20);
-    const frag = h('span', { class: 'sr-text' });
-    frag.append((s > 0 ? '…' : '') + text.slice(s, i), h('mark', { text: text.slice(i, i + q.length) }), text.slice(i + q.length, i + q.length + 40) + (i + q.length + 40 < text.length ? '…' : ''));
-    return frag;
-  }
+  // 検索のパネルは search-panel.js（コメント・話題を探す）
 
   // ── 宿題の一覧 ───────────────────────────────────────────────
   P.register({
@@ -236,7 +193,7 @@
             !MN.q.members().length ? h('div', { class: 'empty empty-sm', text: '先に［メンバー］を登録してください。' }) : null),
           h('div', { class: 'side-section' }, h('h3', { text: '保存と同期' }),
             h('div', { class: 'hint' }, '保存先：' + (S.adapter ? S.adapter.label : '—')),
-            h('div', { class: 'hint' }, '同期：' + (MN.realtime.mode === 'tab' ? '同じ PC の別タブと即時同期（サーバー版では全員と同期）' : 'このブラウザでは同期できません'))));
+            h('div', { class: 'hint' }, '同期：' + MN.realtime.describe())));
       };
       paint();
       const off = MN.bus.on('data:change', (e) => { if (e.ops.some((o) => o.col === 'members')) paint(); });
@@ -294,8 +251,14 @@
     { id: 'attend', order: 5, title: '出席', body: [
       '一覧の上の「出席 ○ / ○ 名」を押し、<b>欠席した人だけ</b>をクリックで外します。全員出席なら何もしなくて構いません。'] },
     { id: 'together', order: 6, title: '複数人で使う', body: [
-      'この試作では、同じ PC で別のタブを開くと、変更が即時に同期します。話題を見ている人は顔アイコンで表示されます。',
-      'サーバー版では、保存先をサーバーに、同期を WebSocket に差し替えて、全員でリアルタイムに編集できるようにする予定です。'] },
+      '<b>サーバーで開いたとき</b>（http://サーバー名:8080/）：保存先はサーバーの SQLite3 で、全員の変更が即時に届きます。話題を見ている人・入力中の人は顔アイコンで表示されます。',
+      '同じブロックをほぼ同時に変えたときは、先に保存された方が残り、後の人には「ほかの人の変更と重なったため、最新の内容に置き換えました」と知らせます。',
+      '<b>index.html をダブルクリックで開いたとき</b>：このブラウザの中だけに保存し、同じ PC の別タブと同期します（試すとき用）。'] },
+    { id: 'search', order: 5.5, title: 'コメントを探す（コメント日・投稿日）', body: [
+      '左の［検索］→［コメント］で、コメントを 1 件ずつ探せます。',
+      '<b>コメント日</b>はどの朝会の発言として記録したか、<b>投稿日</b>は実際に書き込んだ日時です。朝会のあとで書き足したコメントは、この 2 つが違います。',
+      '［日付の基準］で、期間の絞り込みと並べ替えに使う日付を選びます。並びは新しい順・古い順を切り替えられます。',
+      'スレッドの見出しの［コメント日順／投稿日順］で、スレッドの区切り方も切り替えられます。'] },
     { id: 'keys', order: 7, title: 'キーボード操作', body: [
       '<kbd>Alt</kbd>+<kbd>N</kbd>：話題を追加 ／ <kbd>Ctrl</kbd>+<kbd>K</kbd>：検索 ／ <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd>：前後の日 ／ <kbd>Alt</kbd>+<kbd>Home</kbd>：今日',
       '一覧では <kbd>↑</kbd> <kbd>↓</kbd> で話題を切り替え。パネルは <kbd>Esc</kbd> で閉じます。'] },

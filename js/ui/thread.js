@@ -14,7 +14,24 @@
   let pending = []; // 送信前の画像（asset id）
   let hwOpenState = true;
 
+  let focusId = null;
+  /** 検索などから、特定のコメントを見せる */
+  function applyFocus() {
+    if (!focusId || !root) return;
+    const el = root.querySelector('.cm[data-id="' + focusId + '"]');
+    if (!el) return;
+    focusId = null;
+    el.scrollIntoView({ block: 'center' });
+    el.classList.add('pulse-in');
+    MN.flash(el);
+  }
+
   MN.thread = {
+    focusComment(id) {
+      focusId = id;
+      if (!MN.ui.state.threadOpen) MN.ui.set('threadOpen', true);
+      setTimeout(applyFocus, 0);
+    },
     /** 操作の記録をスレッドに残す（後から経過を確認できるように：基本設計 1-22） */
     logEvent(tid, text) {
       S.put('comments', { id: U.uid('cm'), topicId: tid, date: MN.ui.state.date, authorId: MN.ui.state.userId, kind: 'event', text, assetIds: [] });
@@ -111,6 +128,18 @@
   }
 
   // ── スレッド ─────────────────────────────────────────────────
+  const postedDay = (c) => (c.createdAt ? U.toISO(new Date(c.createdAt)) : c.date);
+  const order = () => MN.ui.state.threadOrder || 'meeting';
+
+  /** コメント日と投稿日が違うとき、もう一方の日付を札で見せる（後から書き足したことが分かる） */
+  function otherDateChip(c) {
+    const pd = postedDay(c);
+    if (pd === c.date) return null;
+    return order() === 'posted'
+      ? h('span', { class: 'chip cm-other', title: 'コメント日（どの朝会の発言として記録したか）' }, U.icon('fa-calendar-day'), U.fmtDate(c.date) + ' の発言')
+      : h('span', { class: 'chip cm-other', title: '投稿日（実際に書き込んだ日時）' }, U.icon('fa-pen'), '投稿 ' + U.fmtDate(pd) + ' ' + U.fmtTime(c.createdAt));
+  }
+
   function commentItem(c) {
     if (c.kind === 'event') {
       return h('div', { class: 'cm-event', dataset: { id: c.id } }, U.icon('fa-clock-rotate-left'),
@@ -125,7 +154,7 @@
     const el = h('div', { class: 'cm' + (mine ? ' is-mine' : ''), dataset: { id: c.id } },
       MN.avatar(c.authorId),
       h('div', { class: 'cm-main' },
-        h('div', { class: 'cm-head' }, h('strong', { text: (MN.q.member(c.authorId) || {}).name || '（削除）' }), h('span', { class: 'cm-time', text: U.fmtTime(c.createdAt) + (c.editedAt ? '（編集済み）' : '') }), h('span', { class: 'grow' }), more),
+        h('div', { class: 'cm-head' }, h('strong', { text: (MN.q.member(c.authorId) || {}).name || '（削除）' }), h('span', { class: 'cm-time', title: '投稿 ' + U.fmtDate(postedDay(c)) + ' ' + U.fmtTime(c.createdAt), text: U.fmtTime(c.createdAt) + (c.editedAt ? '（編集済み）' : '') }), otherDateChip(c), h('span', { class: 'grow' }), more),
         c.text ? h('div', { class: 'cm-text', text: c.text }) : null,
         c.assetIds && c.assetIds.length ? h('div', { class: 'cm-images' }, c.assetIds.map((id, i) => h('button', { class: 'cm-thumb', title: '拡大する', on: { click: () => MN.lightbox.open(c.assetIds, i) } }, h('img', { src: MN.assetUrl(id), alt: '添付画像 ' + (i + 1) })))) : null));
     return el;
@@ -146,16 +175,23 @@
   }
 
   function renderComments(t) {
-    const all = MN.q.commentsOf(t.id);
+    const byPosted = order() === 'posted';
+    const all = MN.q.commentsOf(t.id).slice();
+    if (byPosted) all.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
     const date = MN.ui.state.date;
     const groups = new Map();
-    all.forEach((c) => { if (!groups.has(c.date)) groups.set(c.date, []); groups.get(c.date).push(c); });
+    all.forEach((c) => { const k = byPosted ? postedDay(c) : c.date; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(c); });
     const n = all.filter((c) => c.kind !== 'event').length;
-    U.fill(cmBox, h('div', { class: 'th-title' }, U.icon('fa-regular fa-comments'), h('span', { class: 'grow', text: 'スレッド' }), h('span', { class: 'count', text: 'コメント ' + n + ' 件' })));
+    const toggle = h('span', { class: 'segmented-mini', role: 'group', 'aria-label': 'スレッドの区切り方' },
+      [['meeting', 'コメント日順', 'どの朝会の発言として記録したかで区切る'], ['posted', '投稿日順', '実際に書き込んだ日時の順に並べる']].map(([v, label, title]) => h('button', {
+        class: 'btn btn-sm btn-ghost', 'aria-pressed': String(order() === v), title,
+        on: { click: () => { MN.ui.set('threadOrder', v); } },
+      }, label)));
+    U.fill(cmBox, h('div', { class: 'th-title' }, U.icon('fa-regular fa-comments'), h('span', { class: 'grow', text: 'スレッド' }), h('span', { class: 'count', text: n + ' 件' }), toggle));
     if (!all.length) cmBox.append(h('div', { class: 'empty empty-sm' }, U.icon('fa-regular fa-comment-dots'), h('div', { text: 'まだコメントはありません。共有したときの意見や決まったことを書き残しましょう。' })));
     for (const [d, list] of groups) {
       cmBox.append(h('div', { class: 'cm-day' + (d === date ? ' is-current' : ''), dataset: { date: d } },
-        h('div', { class: 'cm-day-label' }, h('span', { text: U.fmtDate(d) }), h('span', { class: 'chip', text: d === date ? '表示中の日' : U.relDay(d) })),
+        h('div', { class: 'cm-day-label' }, h('span', { text: (byPosted ? '投稿 ' : '') + U.fmtDate(d) }), h('span', { class: 'chip', text: d === date ? '表示中の日' : U.relDay(d) })),
         list.map(commentItem)));
     }
   }
@@ -261,7 +297,7 @@
       render(true);
       MN.bus.on('ui:change', (e) => {
         if (e.key === 'topicId' || e.key === 'threadOpen') render(true);
-        if (e.key === 'date' || e.key === 'userId') render(false);
+        if (e.key === 'date' || e.key === 'userId' || e.key === 'threadOrder') render(false);
       });
       MN.bus.on('data:change', (e) => {
         if (!e.ops.some((o) => ['comments', 'homeworks', 'members', 'topics'].includes(o.col))) return;

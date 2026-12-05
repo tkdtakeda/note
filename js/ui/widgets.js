@@ -133,7 +133,7 @@
       const render = () => {
         const q = U.normalize(input.value);
         items = MN.q.members({ activeOnly: true }).filter((m) => !q || U.normalize(m.name).includes(q));
-        if (o.allowEmpty && !q) items = [{ id: null, name: '（担当なし）' }].concat(items);
+        if (o.allowEmpty && !q) items = [{ id: null, name: o.emptyLabel || '（担当なし）' }].concat(items);
         if (sel < 0) sel = Math.max(0, items.findIndex((m) => m.id === value));
         sel = U.clamp(sel, 0, Math.max(0, items.length - 1));
         U.clear(list);
@@ -290,7 +290,7 @@
   /** 画像の表示用 URL（asset が消えていれば代わりの絵） */
   MN.assetUrl = function (id) {
     const a = MN.store.get('assets', id);
-    if (a) return a.dataUrl;
+    if (a) return a.url || a.dataUrl; // サーバーではファイルの URL、ブラウザ保存では data URL
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#e9eef4"/><text x="50%" y="50%" text-anchor="middle" fill="#6a798d" font-size="14" font-family="sans-serif">画像が見つかりません</text></svg>');
   };
 

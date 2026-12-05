@@ -3,7 +3,12 @@
 朝会の議事録を、**話題（不具合・連絡など）ごとに 1 ページ**で残すツールの試作です。
 各ページは起票した日付に属し、未完のあいだは翌日以降の朝会にも「継続中」として出続けます。
 
-`index.html` をダブルクリックすると、Edge でそのまま開けます（サーバー・ビルド・ライブサーバーは不要）。
+使い方は 2 通りです。画面とコードは同じで、開き方によって保存先が自動で切り替わります。
+
+| 開き方 | 保存先 | 共有 |
+|---|---|---|
+| `index.html` をダブルクリック（Edge でそのまま開く） | このブラウザの中（IndexedDB） | 同じ PC の別タブだけ |
+| サーバー（`asa-note-server.exe`）を起動し、`http://<PCの名前>:8080/` を開く | サーバーの SQLite3 ＋ 画像フォルダ | 社内の全員とリアルタイム |
 設計の共通ルールは [`基本設計r2.md`](基本設計r2.md) に従っています。
 
 ## 3 分で使う
@@ -13,6 +18,69 @@
 3. 朝会で共有したら、右の **スレッド** にコメントを書き、必要なら **宿題**（担当・期限）を付けます。
 4. 片付いたら **［クローズする］**。宿題がすべて完了すると、クローズを案内します。
 5. 試し終わったら［サンプル］→［サンプル ○ 件を消す］で、**サンプルだけ** を消せます（自分のデータは残ります。直後なら［元に戻す］で戻せます）。
+
+## サーバー版（Rust ＋ SQLite3）
+
+### 起動する
+
+```bash
+asa-note-server.exe
+```
+
+```bash
+asa-note-server.exe --port 8080 --data D:\asa-note-data
+```
+
+- 画面（HTML・CSS・JS）は exe の中に入っているので、**exe 1 つを置くだけ** で動きます。
+- 起動すると、ほかの人が開く URL（`http://<PCの名前>:8080/`）を表示します。`Ctrl+C` で止まります。
+- 初回は Windows の「ファイアウォールで許可」が出ます。**プライベート（社内）ネットワーク** を許可してください。
+- 操作する人は、今は右上で名前を選ぶだけです（パスワードなし）。
+
+### 保存されるもの
+
+```
+data/                       （--data で場所を変えられます。既定は exe と同じフォルダ）
+  asa-note.sqlite3          話題・コメント・宿題・出席・メンバー（＋ -wal / -shm）
+  assets/                   画像・スライドの画像（1 枚 1 ファイル）
+  assets/.trash/            消した画像（7 日後に自動で削除。［元に戻す］で戻ります）
+```
+
+**バックアップ**：サーバーを止めてから `data` フォルダごとコピーしてください（`.sqlite3` と `-wal` は必ず一緒に）。
+
+### 検索（コメント日・投稿日）
+
+| 用語 | 意味 | 項目 |
+|---|---|---|
+| コメント日 | どの朝会の発言として記録したか | `comment.date` |
+| 投稿日 | 実際に書き込んだ日時 | `comment.createdAt` |
+
+- 左の［検索］（`Ctrl+K`）→［コメント］で、ことば・**日付の基準（コメント日／投稿日）**・期間・書いた人で絞り込み、**新しい順／古い順** に並べ替えます。2 つの日付がずれているコメントには「朝会のあとで書き足したコメントです」と出ます。
+- スレッドの見出しの **［コメント日順］［投稿日順］** で、スレッドの区切り方も切り替えられます。
+- サーバーでは SQLite3 の全文検索（FTS5・trigram）で探します。2 文字以下は部分一致（LIKE）です。全角半角・カタカナひらがな・大文字小文字の違いは無視します（画面側と同じ正規化）。
+
+### 同時編集
+
+- 書き込みはブロック（話題・コメント・宿題…）単位で `version` を比べます。ほかの人が先に保存していたら、**最新の内容に置き換えて** 通知します（後勝ちで黙って上書きはしません）。
+- 接続が切れると上部に「再接続中…」と出し、つながり直したら差分を取り込みます。
+
+### API
+
+| メソッド | パス | 内容 |
+|---|---|---|
+| GET | `/api/health` | 動作確認 |
+| GET | `/api/snapshot` | 全データ |
+| POST | `/api/ops` | 変更（`{clientId, ops}` → `{applied, conflicts}`）。全員に WebSocket で配信 |
+| GET | `/api/comments/search` | `q, field(meeting/posted), from, to, posted_from, posted_to, sort(asc/desc), author, topic, limit, offset` |
+| GET | `/api/assets/:name` | 画像 |
+| GET | `/api/ws` | WebSocket（変更・接続中の人） |
+
+### 作り直す（開発する人向け）
+
+```bash
+cd server && cargo build --release
+```
+
+Windows の PC でこれを実行すると `server\target\release\asa-note-server.exe` ができます。Linux からは `--target x86_64-pc-windows-gnu`（mingw が必要）で作れます。
 
 ## 画面の構成
 
@@ -48,16 +116,27 @@ css/tokens.css        色・余白・文字・密度のトークン（生の値�
 css/base.css          骨組み（100dvh・スクロールレス）と共通部品
 css/content.css       一覧・話題ページ・ブロック・スレッド・パネルの中身
 js/core/core.js       名前空間 MN・便利関数・EventBus・登録簿（register）
-js/core/store.js      Store（状態の一元管理）・保存先（IndexedDB）・同期（Realtime）
+js/core/adapters.js   保存先（メモリ・IndexedDB・サーバー）。開き方で自動選択
+js/core/store.js      Store（状態の一元管理・取り消し・競合の取り込み）
+js/core/realtime.js   同期（別タブ：BroadcastChannel ／ サーバー：WebSocket）
+js/core/search.js     コメント検索（ブラウザ内 ／ サーバー）
 js/core/samples.js    サンプルデータ（パターン登録・読み込み・サンプルだけ消す）
 js/ui/widgets.js      通知（元に戻す付き）・ポップオーバー・メンバー選択・日付欄・ファイルの受け取り
 js/ui/shell.js        上部バー・アイコン列・脇のパネルの開け閉め・キーボード
 js/ui/daylist.js      その日の話題一覧と出席
 js/ui/topic.js        話題ページとブロックの枠（並べ替え・幅・大きさ・削除）
 js/ui/thread.js       宿題とスレッド
-js/ui/panels.js       脇のパネル（カレンダー・検索・宿題・メンバー・サンプル・表示・使い方）
+js/ui/panels.js       脇のパネル（カレンダー・宿題・メンバー・サンプル・表示・使い方）
+js/ui/search-panel.js 検索のパネル（コメント：コメント日／投稿日、話題）
 js/blocks/*.js        ブロック 1 種類につき 1 ファイル
 tests/e2e-check.js    ブラウザで実際に動かして確かめるスクリプト（本体とは別）
+server/src/main.rs    起動・設定（--port / --data）
+server/src/api.rs     REST と WebSocket
+server/src/db.rs      SQLite3（保存・版の比較・コメントの索引と検索）
+server/src/assets.rs  画像フォルダ（保存・ごみ箱・元に戻す）
+server/src/hub.rs     配信と接続中の人
+server/src/web.rs     exe に入れた画面の配信
+server/src/normalize.rs 検索用の文字の正規化（画面側と同じ規則）
 ```
 
 ### 機能を足すとき（登録簿）
@@ -81,24 +160,24 @@ tests/e2e-check.js    ブラウザで実際に動かして確かめるスクリ�
 | `members` | `name`, `active`（朝会の対象か）, `order`, `colorIndex` |
 | `topics` | `date`（起票日）, `title`, `categoryId`, `ownerId`, `status`（`open`/`closed`）, `closedDate`, `blocks[]` |
 | `blocks`（topic の中） | `type`, `span`（`full`/`half`）, `size`, `title`, `data` |
-| `comments` | `topicId`, `date`（どの日の発言か）, `authorId`, `kind`（`comment`/`event`）, `text`, `assetIds[]` |
+| `comments` | `topicId`, `date`（コメント日：どの朝会の発言か）, `createdAt`（投稿日時）, `authorId`, `kind`（`comment`/`event`）, `text`, `assetIds[]` |
 | `homeworks` | `topicId`, `text`, `assigneeId`, `due`, `done`, `doneDate`, `createdDate` |
 | `attendance` | `id = date`, `absentIds[]`（欠席者だけを記録） |
-| `assets` | `mime`, `name`, `dataUrl`（サーバー版ではオブジェクトストレージの URL に置き換え） |
+| `assets` | `mime`, `name`, `dataUrl`（ブラウザ版）／ `url`, `size`（サーバー版：画像はフォルダに保存） |
 
 「継続中」の判定：その日より前に起票し、`status = open`（またはその日以降にクローズ）の話題。
 
-### サーバー版への移行の方針
+### これからの拡張の方針
 
-| 層 | 今（モックアップ） | サーバー版 |
+| 層 | 今 | 次の段階 |
 |---|---|---|
-| 保存先 | `IdbAdapter`（このブラウザの IndexedDB） | REST API のアダプタに差し替え（`init / loadAll / bulk` の 3 つを実装） |
-| 同期 | `Realtime`（同じ PC の別タブと BroadcastChannel で即時同期） | WebSocket に差し替え（`broadcast / receive / announce` は同じ形） |
-| 同時編集 | ブロック単位で `version` を比べ、入力中のブロックは描き直さない | メモは CRDT（Yjs など）で文字単位に統合、それ以外はブロック単位 |
-| 操作する人 | 右上で切り替え（体験用） | ログインに置き換え |
+| 保存先 | `IdbAdapter` ／ `ServerAdapter`（SQLite3） | 別の DB にするときは `init / loadAll / bulk / searchComments` を実装したアダプタを足す |
+| 同期 | BroadcastChannel ／ WebSocket | — |
+| 同時編集 | ブロック単位で `version` を比べ、競合は最新に置き換えて通知 | メモは CRDT（Yjs など）で文字単位に統合 |
+| 操作する人 | 名前を選ぶだけ | Windows ログイン（社内 AD）などに置き換え |
 | パワポ | PDF を pdf.js で画像化 | サーバー側で `.pptx` を画像化（LibreOffice など）。表示側のブロックはそのまま |
 | Excel | 値のみ（SheetJS） | 書式・数式の再現をサーバー版で検討 |
-| 画像 | data URL を IndexedDB に保存 | オブジェクトストレージに保存し、URL で参照 |
+| 画像 | ブラウザ版：data URL を IndexedDB ／ サーバー版：`data/assets` に 1 ファイルずつ | — |
 
 ## 外部ライブラリ（CDN・改ざん検知 SRI 付き）
 
@@ -127,11 +206,12 @@ tests/e2e-check.js    ブラウザで実際に動かして確かめるスクリ�
 node tests/e2e-check.js
 ```
 
-Playwright が必要です。サンプルの読み込み → 話題・宿題・コメントの入力 → 拡大表示 → 各パネル → 出席 → サンプルだけを消す、の順に動かし、`tests/out/` にスクリーンショットを保存します。
+Playwright が必要です（ブラウザ版）。サンプルの読み込み → 話題・宿題・コメントの入力 → 拡大表示 → 各パネル → 出席 → サンプルだけを消す、の順に動かし、`tests/out/` にスクリーンショットを保存します。
 
-## このモックアップで割り切っていること
+## 割り切っていること
 
-- 保存はこのブラウザの中だけです（別の PC とは共有されません）。
-- 同時編集は、同じ PC の別タブ間と「ほかの人の書き込みを再現する」体験のみです。
+- ブラウザ版の保存はそのブラウザの中だけです。共有するときはサーバー版を使ってください（ブラウザ版のデータをサーバーへ移す機能は今はありません）。
+- サーバー版にログインはありません（名前を選ぶだけ）。社内ネットワークの中だけで使ってください。
+- 同じブロックを同時に書き換えたときは、後から保存した側に「最新に置き換えた」と通知します（文字単位の統合はしません）。
 - 表は値だけを扱います（セルの色・数式は扱いません）。
 - 出力（PDF・印刷・メール本文）は対象外です。
